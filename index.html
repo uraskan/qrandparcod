@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة روابط العملاء - واجهة حديثة</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+
+<style>
+* { box-sizing: border-box; margin:0; padding:0; }
+body { font-family: 'Cairo', sans-serif; background: #f2f6fa; min-height: 100vh; padding:20px; color:#333; }
+.container { max-width: 950px; margin: auto; background:#fff; padding:35px 40px; border-radius:20px; box-shadow:0 12px 25px rgba(0,0,0,0.08);}
+h2 { text-align:center; color:#3a6073; margin-bottom:25px; font-weight:700; font-size:28px; }
+h3 { text-align:center; color:#3a6073; margin:20px 0; font-weight:600; }
+
+/* إحصائيات العملاء */
+.stats { display:flex; gap:15px; justify-content:space-between; margin-bottom:25px; flex-wrap:wrap; }
+.stat-btn { flex:1; background: linear-gradient(145deg, #a8dadc, #f1faee); color:#1b1b1b; padding:20px; border-radius:16px; font-weight:700; font-size:16px; text-align:center; display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow: 5px 5px 15px #d1e7e8, -5px -5px 15px #ffffff; transition:0.3s; cursor:pointer; }
+.stat-btn i { font-size:28px; margin-bottom:6px; }
+.stat-btn:hover { transform: translateY(-3px); }
+
+/* زر إضافة العميل */
+#addClientBtn { width:100%; background:linear-gradient(145deg, #ffb347, #ffcc33); color:#fff; margin-bottom:25px; padding:15px; border-radius:12px; font-size:16px; display:flex; justify-content:center; align-items:center; gap:8px; box-shadow: 5px 5px 15px #e6c37a, -5px -5px 15px #ffd966; cursor:pointer; }
+#addClientBtn:hover { transform: translateY(-2px); }
+
+/* بحث العملاء */
+#searchInput { width:100%; padding:12px; margin-bottom:25px; border-radius:12px; border:1.5px solid #cfd8dc; font-size:15px; }
+#searchInput:focus { outline:none; border-color:#4a90e2; background:#e7f0fb; }
+
+/* Client card */
+.client-item { background:#fefefe; border-radius:16px; padding:20px; margin-bottom:16px; display:flex; justify-content: space-between; align-items:center; transition:0.3s; box-shadow: 5px 5px 15px rgba(0,0,0,0.05), -5px -5px 15px rgba(255,255,255,0.7); }
+.client-item.has-link { background:#e0f7fa; }
+.client-info { flex:1; margin-left:15px; }
+.client-name { font-weight:700; font-size:16px; color:#1a3c40; margin-bottom:6px; }
+.client-links { font-size:14px; color:#1a73e8; }
+.client-links a { text-decoration:none; color:#1a73e8; margin-left:8px; }
+.client-links a:hover { text-decoration:underline; }
+
+.client-buttons { display:flex; gap:10px; }
+.client-buttons button { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding:10px 0; border-radius:10px; font-weight:600; transition:0.3s; cursor:pointer; }
+.edit-btn { background: linear-gradient(145deg, #ffecb3, #ffd54f); color:#3e2723; box-shadow: 4px 4px 10px #f0c419, -4px -4px 10px #fff5c3; }
+.edit-btn:hover { transform: translateY(-2px); }
+.delete-btn { background: linear-gradient(145deg, #ffc1c1, #ff6b6b); color:#fff; box-shadow: 4px 4px 10px #f08080, -4px -4px 10px #ff9b9b; }
+.delete-btn:hover { transform: translateY(-2px); }
+
+/* Modal */
+.modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); justify-content:center; align-items:center; z-index:1000; }
+.modal-content { background:#fff; padding:25px; border-radius:16px; width:90%; max-width:450px; box-shadow:0 10px 30px rgba(0,0,0,0.2); position:relative; }
+.close-modal { position:absolute; top:12px; left:12px; font-size:22px; cursor:pointer; font-weight:bold; color:#e53935; }
+.modal-content input { margin-bottom:15px; padding:12px; border-radius:10px; border:1.5px solid #cfd8dc; width:100%; }
+.modal-content input:focus { border-color:#4a90e2; background:#e7f0fb; outline:none; }
+.modal-content button { width:100%; background:#4a90e2; color:#fff; padding:12px; border-radius:10px; font-size:16px; box-shadow: 4px 4px 10px #3a76b5, -4px -4px 10px #7ab8f5; }
+.modal-content button:hover { transform: translateY(-2px); }
+
+@media(max-width:600px){ .client-buttons{ flex-direction:column; } .stats{flex-direction:column;} }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2>إدارة روابط العملاء</h2>
+
+<!-- إحصائيات العملاء -->
+<div class="stats">
+  <div class="stat-btn" id="totalClients"><i class="fas fa-users"></i> العملاء الكلي</div>
+  <div class="stat-btn" id="barcodeClients"><i class="fas fa-qrcode"></i> العملاء لديهم باركود</div>
+  <div class="stat-btn" id="pointsClients"><i class="fas fa-star"></i> العملاء لديهم نقاط</div>
+</div>
+
+<!-- زر إضافة عميل -->
+<button id="addClientBtn"><i class="fas fa-plus"></i> إضافة عميل جديد</button>
+
+<!-- بحث العملاء -->
+<input type="text" id="searchInput" placeholder="بحث عن العميل بالاسم...">
+
+<hr>
+<h3>قائمة العملاء</h3>
+<div id="clientsList"></div>
+</div>
+
+<!-- Modal إضافة/تعديل -->
+<div class="modal" id="editModal">
+  <div class="modal-content">
+    <span class="close-modal" id="closeModal">&times;</span>
+    <h3 id="modalTitle">إضافة عميل</h3>
+    <input type="text" id="editName" placeholder="اسم العميل">
+    <input type="text" id="editBarcode" placeholder="رابط الباركود">
+    <input type="text" id="editPoints" placeholder="رابط النقاط">
+    <button id="updateBtn"><i class="fas fa-save"></i> حفظ البيانات</button>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyB98JycsE1-89_-0lvld3uXEzVK3jB-M_I",
+  authDomain: "zawaj-3470c.firebaseapp.com",
+  projectId: "zawaj-3470c",
+  storageBucket: "zawaj-3470c.firebasestorage.app",
+  messagingSenderId: "871961878966",
+  appId: "1:871961878966:web:da9b66fa1c116185b16117"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const clientsList = document.getElementById('clientsList');
+const addClientBtn = document.getElementById('addClientBtn');
+const totalClientsBtn = document.getElementById('totalClients');
+const barcodeClientsBtn = document.getElementById('barcodeClients');
+const pointsClientsBtn = document.getElementById('pointsClients');
+const searchInput = document.getElementById('searchInput');
+
+const editModal = document.getElementById('editModal');
+const closeModal = document.getElementById('closeModal');
+const modalTitle = document.getElementById('modalTitle');
+const editName = document.getElementById('editName');
+const editBarcode = document.getElementById('editBarcode');
+const editPoints = document.getElementById('editPoints');
+const updateBtn = document.getElementById('updateBtn');
+
+let editId = null;
+let clientsData = [];
+
+// تحميل العملاء وعرضهم
+function loadClients(){
+  clientsList.innerHTML='';
+  db.collection("clients").get().then(snapshot=>{
+    clientsData = [];
+    let total=0, barcodeCount=0, pointsCount=0;
+    snapshot.forEach(doc=>{
+      const c = doc.data();
+      if(!c.name || c.name.includes("مكتب أور")) return;
+
+      total++;
+      if(c.barcodeLink) barcodeCount++;
+      if(c.pointsLink) pointsCount++;
+      clientsData.push({...c,id:doc.id});
+
+      const div = document.createElement('div');
+      div.className='client-item';
+      if(c.barcodeLink || c.pointsLink) div.classList.add('has-link');
+      div.id='client-'+doc.id;
+      div.innerHTML=`
+        <div class="client-info">
+          <div class="client-name"><i class="fas fa-user"></i> ${c.name}</div>
+          <div class="client-links">
+            ${c.barcodeLink ? `<i class="fas fa-qrcode"></i> <a href="${c.barcodeLink}" target="_blank">فتح الباركود</a>` : 'لا يوجد باركود'}<br>
+            ${c.pointsLink ? `<i class="fas fa-star"></i> <a href="${c.pointsLink}" target="_blank">فتح النقاط</a>` : 'لا يوجد نقاط'}
+          </div>
+        </div>
+        <div class="client-buttons">
+          <button class="edit-btn" onclick="openEditModal('${doc.id}','${c.name}','${c.barcodeLink||''}','${c.pointsLink||''}')"><i class="fas fa-edit"></i> تعديل</button>
+          <button class="delete-btn" onclick="deleteClient('${doc.id}')"><i class="fas fa-trash-alt"></i> حذف</button>
+        </div>
+      `;
+      clientsList.appendChild(div);
+    });
+
+    totalClientsBtn.textContent = `العملاء الكلي\n${total}`;
+    barcodeClientsBtn.textContent = `باركود\n${barcodeCount}`;
+    pointsClientsBtn.textContent = `نقاط\n${pointsCount}`;
+  });
+}
+
+// فتح إضافة عميل جديد
+addClientBtn.addEventListener('click', ()=>{
+  editId=null;
+  modalTitle.textContent='إضافة عميل';
+  editName.value='';
+  editBarcode.value='';
+  editPoints.value='';
+  editModal.style.display='flex';
+});
+
+// فتح تعديل عميل
+function openEditModal(id,name,barcode,points){
+  editId=id;
+  modalTitle.textContent='تعديل العميل';
+  editName.value=name;
+  editBarcode.value=barcode;
+  editPoints.value=points;
+  editModal.style.display='flex';
+}
+
+// إغلاق المودال
+closeModal.onclick = ()=>{ editModal.style.display='none'; }
+window.onclick = e=>{ if(e.target===editModal) editModal.style.display='none'; }
+
+// حفظ البيانات
+updateBtn.addEventListener('click', ()=>{
+  const name = editName.value.trim();
+  if(!name){ alert("ادخل اسم العميل"); return; }
+  const data = { name, barcodeLink: editBarcode.value.trim(), pointsLink: editPoints.value.trim() };
+  if(editId){
+    db.collection("clients").doc(editId).set(data).then(()=>{
+      editModal.style.display='none';
+      loadClients();
+    });
+  } else {
+    db.collection("clients").doc(name).set(data).then(()=>{
+      editModal.style.display='none';
+      loadClients();
+    });
+  }
+});
+
+// حذف العميل
+function deleteClient(id){
+  if(confirm("هل تريد حذف العميل؟")){
+    db.collection("clients").doc(id).delete().then(()=>{
+      loadClients();
+    });
+  }
+}
+
+// البحث بالاسم
+searchInput.addEventListener('input', ()=>{
+  const val = searchInput.value.trim().toLowerCase();
+  document.querySelectorAll('.client-item').forEach(item=>{
+    const name = item.querySelector('.client-name').textContent.toLowerCase();
+    item.style.display = name.includes(val) ? 'flex' : 'none';
+  });
+});
+
+window.openEditModal=openEditModal;
+window.deleteClient=deleteClient;
+
+loadClients();
+</script>
+</body>
+</html>
